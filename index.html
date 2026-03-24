@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Terminal">
+<meta name="theme-color" content="#1a1a2e">
+<link rel="manifest" href="manifest.json">
+<title>Terminal Practice</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', 'JetBrains Mono', Menlo, Monaco, 'Courier New', monospace;
+  background: #0c0c0c;
+  color: #e0e0e0;
+  display: flex;
+  flex-direction: column;
+}
+
+#titlebar {
+  background: #1a1a2e;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid #2a2a4a;
+  flex-shrink: 0;
+  min-height: 40px;
+}
+.dots { display: flex; gap: 6px; }
+.dot { width: 12px; height: 12px; border-radius: 50%; }
+.dot-r { background: #ff5f57; }
+.dot-y { background: #febc2e; }
+.dot-g { background: #28c840; }
+#titlebar-path { font-size: 12px; color: #8888aa; margin-left: 12px; }
+#titlebar-help { font-size: 11px; color: #555577; margin-left: auto; white-space: nowrap; }
+
+#main-container { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+
+#terminal {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+#output {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 16px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  -webkit-overflow-scrolling: touch;
+}
+
+.line { white-space: pre-wrap; word-break: break-word; }
+.line-system { color: #7c8aff; }
+.line-output { color: #d0d0d0; }
+.line-warn { color: #ffb347; }
+.line-hint { color: #7cc8ff; }
+.line-exercise { color: #c4b5fd; }
+.line-empty { min-height: 8px; }
+.line-input .prompt { color: #6ee681; }
+.line-input .cmd { color: #ffffff; }
+
+#input-line {
+  display: flex;
+  white-space: pre;
+  padding: 0 16px 12px;
+  flex-shrink: 0;
+}
+#input-prompt { color: #6ee681; flex-shrink: 0; }
+#input-field {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.6;
+  padding: 0;
+  caret-color: #7c8aff;
+  min-width: 0;
+}
+
+#day-panel {
+  width: 280px;
+  background: #12122a;
+  border-left: 1px solid #2a2a4a;
+  display: none;
+  flex-direction: column;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+#day-panel.open { display: flex; }
+
+#day-header {
+  padding: 12px 16px;
+  background: #1a1a3a;
+  border-bottom: 1px solid #2a2a4a;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#day-header span { font-size: 13px; color: #c4b5fd; font-weight: 600; }
+#day-close {
+  background: none; border: none; color: #666;
+  cursor: pointer; font-size: 16px; padding: 0 4px;
+}
+
+#day-content {
+  padding: 12px 16px;
+  overflow-y: auto;
+  flex: 1;
+  -webkit-overflow-scrolling: touch;
+}
+#day-title { font-size: 14px; color: #e0d4ff; margin-bottom: 12px; font-weight: 600; }
+.task {
+  font-size: 12.5px;
+  color: #b0b0cc;
+  padding: 6px 8px;
+  margin-bottom: 4px;
+  background: #1a1a35;
+  border-radius: 4px;
+  border-left: 2px solid #3a3a6a;
+  line-height: 1.5;
+}
+.task-num { color: #666688; margin-right: 6px; }
+#day-footer {
+  padding: 8px 16px;
+  border-top: 1px solid #2a2a4a;
+  font-size: 11px;
+  color: #555577;
+}
+
+@media (max-width: 700px) {
+  #titlebar-help { display: none; }
+  #day-panel { position: absolute; right: 0; top: 0; bottom: 0; width: 260px; z-index: 10; }
+  #output { font-size: 12.5px; }
+  #input-field { font-size: 12.5px; }
+}
+</style>
+</head>
+<body>
+
+<div id="titlebar">
+  <div class="dots"><div class="dot dot-r"></div><div class="dot dot-y"></div><div class="dot dot-g"></div></div>
+  <span id="titlebar-path">Terminal Practice — ~</span>
+  <span id="titlebar-help">↑↓ history • Tab autocomplete • type 'help'</span>
+</div>
+
+<div id="main-container">
+  <div id="terminal">
+    <div id="output"></div>
+    <div id="input-line">
+      <span id="input-prompt"></span>
+      <input id="input-field" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+    </div>
+  </div>
+
+  <div id="day-panel">
+    <div id="day-header">
+      <span id="day-label"></span>
+      <button id="day-close" onclick="closeDay()">✕</button>
+    </div>
+    <div id="day-content">
+      <div id="day-title"></div>
+      <div id="day-tasks"></div>
+    </div>
+    <div id="day-footer"></div>
+  </div>
+</div>
+
+<script>
+// ─── FILESYSTEM ───
+const VAULT_FS={type:"dir",children:{Work:{type:"dir",children:{Policy:{type:"dir",children:{"merit-selection-policy.md":{type:"file",content:"---\ntype: policy\ntitle: Merit Selection Policy\ndomain: policy\nsubdomain: selection\ntags: [merit-selection, hiring, compliance]\ndate-created: 2025-09-15\n---\n\n# Merit Selection Policy\n\nAll selection procedures shall comply with the Uniform Guidelines on Employee Selection Procedures and applicable federal, state, and local laws.\n\n## Scope\nThis policy applies to all competitive examinations and selection processes conducted by the organization.\n\n## Requirements\n- Job analysis must be conducted prior to assessment development\n- Content validity evidence must be documented\n- Adverse impact analysis required for all operational assessments\n- All selection instruments must be reviewed for compliance annually"},"regulatory-drafting-guide.md":{type:"file",content:"---\ntype: policy\ntitle: Regulatory Drafting Guide\ndomain: policy\nsubdomain: regulation\ntags: [drafting, regulation, style-guide]\ndate-created: 2025-11-02\n---\n\n# Regulatory Drafting Guide\n\nThis guide establishes standards for drafting regulatory language.\n\n## Defined Terms\n- \"Shall\" indicates a mandatory requirement\n- \"Should\" indicates a recommended practice\n- \"May\" indicates a permissive action\n\n## Citation Standards\nAll citations must reference the specific section, subsection, and paragraph of the source regulation. Do not paraphrase regulatory language without noting the deviation."},"annual-policy-review-2025.md":{type:"file",content:"---\ntype: compliance-review\ntitle: Annual Policy Review 2025\ndomain: policy\nsubdomain: compliance\ntags: [annual-review, compliance, audit]\ndate-reviewed: 2025-12-01\nstandards-applied: Uniform Guidelines, EEOC, AERA/APA/NCME\n---\n\n# Annual Policy Review 2025\n\n## Summary\nReview of all active selection policies for compliance with current federal guidelines and professional standards.\n\n## Findings\n- 12 of 14 policies current and compliant\n- 2 policies require updates to adverse impact reporting thresholds\n- TODO: Schedule revision meeting for Q1 2026"}}},Research:{type:"dir",children:{"irt-overview-embretson-2013.md":{type:"file",content:"---\ntype: study\ntitle: \"Item Response Theory for Psychologists\"\nauthors: Embretson & Reise\npublication-date: 2013\ndomain: psychometrics\nsubdomain: IRT\ntags: [IRT, psychometrics, measurement-theory, 2PL, 3PL]\nkey-findings: Comprehensive overview of IRT models and their application to psychological measurement\nmethodology: Textbook / reference\n---\n\n# Item Response Theory for Psychologists\n\nKey reference text for IRT concepts and application.\n\n## Core Models\n- 1PL (Rasch): Difficulty only\n- 2PL: Difficulty + Discrimination\n- 3PL: Difficulty + Discrimination + Guessing\n\n## Key Takeaways\n- IRT provides item-level analysis superior to CTT for many applications\n- Model selection depends on assessment purpose and sample size\n- Minimum sample sizes: 1PL ~200, 2PL ~500, 3PL ~1000+"},"adverse-impact-meta-analysis-2022.md":{type:"file",content:"---\ntype: study\ntitle: Meta-Analysis of Adverse Impact in Cognitive Ability Testing\nauthors: Johnson, Kim, & Patel\npublication-date: 2022\nsource-url: https://example.com/doi/10.xxxx\ndomain: psychometrics\nsubdomain: adverse-impact\ntags: [adverse-impact, cognitive-ability, fairness, selection, four-fifths-rule]\nkey-findings: Structured assessments with multiple measurement methods show reduced adverse impact compared to standalone cognitive tests\nmethodology: Meta-analysis of 84 studies (N=52,000)\n---\n\n# Meta-Analysis of Adverse Impact in Cognitive Ability Testing\n\n## Key Finding\nAdverse impact ratios improved significantly when organizations used multi-method assessment batteries rather than standalone cognitive ability tests.\n\n## Implications\n- Supports use of assessment centers and blended approaches\n- Four-fifths rule violations reduced by 35-40% with combined methods\n- Validity maintained or improved with diversified measurement"},"siop-principles-summary.md":{type:"file",content:"---\ntype: professional-guideline\ntitle: SIOP Principles Summary\nauthors: Society for Industrial and Organizational Psychology\npublication-date: 2018\ndomain: psychometrics\nsubdomain: validation\ntags: [SIOP, validation, selection, best-practices, I-O-psychology]\nkey-findings: Comprehensive framework for validating personnel selection procedures\n---\n\n# SIOP Principles for Validation and Use of Personnel Selection Procedures\n\n## Core Validation Strategies\n1. Content validity\n2. Criterion-related validity\n3. Construct validity\n\n## Key Standards\n- Selection procedures must be job-related\n- Validity evidence should be documented and maintained\n- Regular review of selection procedures required\n- Fairness analysis integral to validation process"}}},Psychometrics:{type:"dir",children:{"exam-alpha-irt-analysis-2025.md":{type:"file",content:"---\ntype: irt-analysis\nassessment-name: Exam Alpha\ndate-of-analysis: 2025-10-15\nmodel-used: 2PL\nparameters: 45 items, discrimination range 0.6-2.1, difficulty range -2.3 to 1.8\nsample-info: N=1,247\nsoftware-tools: R (mirt package)\nflags: Items 12, 27, 38 flagged for low discrimination\ndomain: psychometrics\ntags: [IRT, 2PL, item-analysis, Exam-Alpha]\n---\n\n# Exam Alpha — IRT Analysis (2PL)\n\n## Summary\n45-item assessment analyzed with 2PL model. Overall model fit adequate (RMSEA = .04, CFI = .97).\n\n## Flagged Items\n- Item 12: a = 0.31 (below threshold of 0.50)\n- Item 27: a = 0.42 (borderline)\n- Item 38: a = 0.28 (recommend removal or revision)\n\n## Recommendations\n- Review flagged items with SMEs for content relevance\n- Consider DIF analysis for Items 12 and 38\n- Reliability estimate: marginal reliability = .91"},"dif-analysis-exam-beta-2025.md":{type:"file",content:"---\ntype: dif-analysis\nassessment-name: Exam Beta\ndate-of-analysis: 2025-11-20\nmodel-used: Mantel-Haenszel\nsample-info: N=2,103 (Group A=1,456, Group B=647)\nflags: Items 8, 15, 31 show moderate to large DIF\ndomain: psychometrics\ntags: [DIF, fairness, adverse-impact, Exam-Beta, Mantel-Haenszel]\n---\n\n# DIF Analysis — Exam Beta\n\n## Method\nMantel-Haenszel procedure with ETS classification system.\n\n## Results\n- Item 8: C-level DIF favoring Group A (MH D-DIF = -1.82)\n- Item 15: B-level DIF favoring Group B (MH D-DIF = 1.21)\n- Item 31: C-level DIF favoring Group A (MH D-DIF = -2.04)\n\n## Actions Required\n- Items 8 and 31 flagged for SME review and potential removal\n- Item 15 retained pending content review\n- Adverse impact recalculation needed after item decisions"},"DRAFT-forensics-protocol.md":{type:"file",content:"---\ntype: protocol\ntitle: DRAFT Psychometric Forensics Protocol\ndomain: psychometrics\nsubdomain: forensics\ntags: [forensics, test-security, aberrant-responses, DRAFT]\ndate-created: 2026-01-10\n---\n\n# DRAFT: Psychometric Forensics Protocol\n\nTODO: Complete sections 3-5\n\n## 1. Indicators of Potential Compromise\n- Unusual score distributions\n- Aberrant response patterns (person-fit statistics)\n- Unexpected item difficulty shifts\n\n## 2. Detection Methods\n- Person-fit analysis (lz, Ht)\n- Response similarity analysis\n- Score change analysis across administrations\n\n## 3. Investigation Procedures\n[TODO]\n\n## 4. Reporting Standards\n[TODO]\n\n## 5. Remediation Actions\n[TODO]"}}},Assessments:{type:"dir",children:{"job-analysis-analyst-series.md":{type:"file",content:"---\ntype: job-analysis\nassessment-name: Analyst Series Exam\nposition-title: Research Analyst I/II/III\ndate-created: 2025-06-20\ncontent-domains: [data-analysis, research-methods, written-communication, policy-knowledge]\ndomain: assessments\ntags: [job-analysis, analyst, KSA, selection]\n---\n\n# Job Analysis — Analyst Series\n\n## Critical KSAs\n1. Data analysis and statistical reasoning (High importance, High frequency)\n2. Research methodology (High importance, Medium frequency)\n3. Written communication (High importance, High frequency)\n4. Policy interpretation (Medium importance, Medium frequency)\n5. Stakeholder consultation (Medium importance, Low frequency)\n\n## Recommended Assessment Components\n- Written exercise (KSAs 1, 3, 4)\n- Structured interview (KSAs 2, 5)\n- Data analysis exercise (KSA 1)"},"test-blueprint-analyst-exam.md":{type:"file",content:"---\ntype: test-blueprint\nassessment-name: Analyst Series Exam\nposition-title: Research Analyst I/II/III\ndate-created: 2025-07-15\njob-analysis-link: \"[[job-analysis-analyst-series]]\"\ncontent-domains: [data-analysis, research-methods, written-communication, policy-knowledge]\nitem-count: 60\nitem-types: [MC, constructed-response]\ndomain: assessments\ntags: [test-blueprint, analyst, selection, content-validity]\n---\n\n# Test Blueprint — Analyst Series Exam\n\n| Content Domain | Items | Weight | Item Type |\n|---------------|-------|--------|-----------|\n| Data Analysis | 20 | 35% | MC |\n| Research Methods | 15 | 25% | MC |\n| Written Communication | 10 | 20% | Constructed-response |\n| Policy Knowledge | 15 | 20% | MC |\n| **Total** | **60** | **100%** | |\n\n## Validity Linkage\nEach item traced to specific KSAs from job analysis. Full linkage table in appendix."}}},Training:{type:"dir",children:{"workshop-assessment-rater-training.md":{type:"file",content:"---\ntype: workshop-design\ntitle: Assessment Rater Calibration Training\ntopic: Structured interview rating and scoring\naudience: Assessment panel members\nduration: 4 hours\nformat: in-person\ndate-created: 2025-08-10\nlearning-objectives: [calibrated-scoring, bias-awareness, rubric-application]\nbased-on: \"[[merit-selection-policy]]\"\ndomain: training\ntags: [rater-training, structured-interview, calibration, scoring]\n---\n\n# Rater Calibration Training Workshop\n\n## Session Flow\n1. Welcome & context (15 min)\n2. Rubric walkthrough (30 min)\n3. Practice rating — Round 1 with discussion (45 min)\n4. Break (15 min)\n5. Bias awareness and common errors (30 min)\n6. Practice rating — Round 2 with calibration (45 min)\n7. Q&A and certification (30 min)\n\n## Key Materials\n- Scoring rubric with behavioral anchors\n- Practice response videos\n- Rater agreement calculation worksheet"},"sop-training-session-template.md":{type:"file",content:"---\ntype: training-session\ntitle: SOP Training Session Template\ntopic: Standard Operating Procedures overview\naudience: All staff\nduration: 90 minutes\nformat: hybrid\ndate-created: 2025-05-01\ndomain: training\ntags: [SOP, template, onboarding, compliance]\n---\n\n# SOP Training Session Template\n\n## Structure\n1. Overview of SOP purpose and scope (10 min)\n2. Key procedures walkthrough (30 min)\n3. Interactive scenario exercise (25 min)\n4. Common mistakes and FAQs (15 min)\n5. Knowledge check (10 min)\n\n## Facilitator Notes\n- Emphasize \"why\" behind each procedure\n- Use real examples from recent compliance reviews\n- Allow time for questions — staff often have specific edge cases"}}},Compliance:{type:"dir",children:{"audit-q3-2025-selection-procedures.md":{type:"file",content:"---\ntype: compliance-review\nreviewed-item: Q3 2025 Selection Procedures\ndate-reviewed: 2025-10-30\nstandards-applied: [Uniform Guidelines, EEOC, SIOP Principles]\nfindings: 3 procedures compliant, 1 requires documentation update\nrecommendations: Update validity evidence for Exam Gamma\ndomain: compliance\ntags: [audit, selection, compliance, Q3-2025, Uniform-Guidelines]\n---\n\n# Compliance Audit — Q3 2025 Selection Procedures\n\n## Scope\nReview of all selection procedures administered in Q3 2025.\n\n## Findings\n| Procedure | Status | Notes |\n|-----------|--------|-------|\n| Analyst Exam | Compliant | Current validity evidence on file |\n| Supervisor Interview | Compliant | Rubric updated Q2 2025 |\n| Technical Skills Test | Compliant | Adverse impact within threshold |\n| Exam Gamma | Action Needed | Validity study older than 5 years |\n\n## Required Actions\n1. Commission updated validity study for Exam Gamma\n2. Schedule completion before next operational administration\n3. Document interim justification for continued use"},"best-practices-checklist-selection.md":{type:"file",content:"---\ntype: best-practice-audit\nreviewed-item: Selection Best Practices Checklist\ndate-reviewed: 2026-01-15\nstandards-applied: [SIOP Principles, AERA/APA/NCME Standards, Uniform Guidelines]\ndomain: compliance\ntags: [best-practices, checklist, selection, validation]\n---\n\n# Selection Best Practices Checklist\n\n## Pre-Assessment\n- [ ] Job analysis current (within 3 years)\n- [ ] Test blueprint documented\n- [ ] Content validity evidence on file\n- [ ] Administration procedures standardized\n\n## During Assessment\n- [ ] Standardized administration script followed\n- [ ] Accommodations provided per policy\n- [ ] Test security maintained\n- [ ] Raters trained and calibrated\n\n## Post-Assessment\n- [ ] Adverse impact analysis conducted\n- [ ] Results reviewed for anomalies\n- [ ] Documentation filed\n- [ ] Appeal procedures communicated"}}}}},Personal:{type:"dir",children:{journal:{type:"dir",children:{}},health:{type:"dir",children:{}},finance:{type:"dir",children:{}}}},".claude":{type:"dir",children:{"settings.json":{type:"file",content:'{\n  "permissions": {\n    "deny": [\n      "Read(/**)",\n      "Edit(/**)"\n    ],\n    "allow": [\n      "Read(/Work/Policy/**)",\n      "Read(/Work/Research/**)",\n      "Read(/Work/Psychometrics/**)",\n      "Read(/Work/Assessments/**)",\n      "Read(/Work/Training/**)",\n      "Read(/Work/Compliance/**)"\n    ]\n  }\n}'}}}}};
+
+// ─── STATE ───
+let cwd = "/home/user";
+let prevDir = "/home/user";
+let history = [];
+let histIdx = -1;
+let userCreated = {};
+
+const outputEl = document.getElementById("output");
+const inputField = document.getElementById("input-field");
+const inputPrompt = document.getElementById("input-prompt");
+const titlePath = document.getElementById("titlebar-path");
+
+// ─── PATH HELPERS ───
+function resolvePath(cur, target) {
+  if (target === "~" || target === "/home/user") return "/home/user";
+  if (target === "/") return "/";
+  let base = target.startsWith("/") ? [] : cur.split("/").filter(Boolean);
+  for (const p of target.split("/").filter(Boolean)) {
+    if (p === "..") base.pop();
+    else if (p !== ".") base.push(p);
+  }
+  return "/" + base.join("/");
+}
+
+function displayPath(p) {
+  if (p === "/home/user") return "~";
+  if (p.startsWith("/home/user/")) return "~/" + p.slice(11);
+  return p;
+}
+
+const ROOT = { type:"dir", children:{ home:{ type:"dir", children:{ user:{ type:"dir", children:{ Vault: VAULT_FS }}}}}};
+
+function getNode(path) {
+  if (path === "/" || path === "") return ROOT;
+  let node = ROOT;
+  for (const p of path.split("/").filter(Boolean)) {
+    if (!node || node.type !== "dir" || !node.children[p]) return null;
+    node = node.children[p];
+  }
+  return node;
+}
+
+function getEffectiveNode(path) {
+  const node = getNode(path);
+  if (node) return node;
+  if (userCreated[path]) return userCreated[path];
+  const parts = path.split("/").filter(Boolean);
+  let current = ROOT;
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (current && current.type === "dir" && current.children[p]) {
+      current = current.children[p];
+    } else {
+      const fp = "/" + parts.slice(0, i + 1).join("/");
+      if (userCreated[fp]) current = userCreated[fp];
+      else return null;
+    }
+  }
+  return current;
+}
+
+function getEffectiveChildren(path) {
+  const node = getEffectiveNode(path);
+  const children = node && node.type === "dir" ? { ...node.children } : {};
+  for (const [p, n] of Object.entries(userCreated)) {
+    const parent = p.substring(0, p.lastIndexOf("/"));
+    if (parent === path || (path === "/" && parent === "")) {
+      const name = p.substring(p.lastIndexOf("/") + 1);
+      if (!children[name]) children[name] = n;
+    }
+  }
+  return children;
+}
+
+function getAllFiles(node, basePath, pattern) {
+  let results = [];
+  if (!node || node.type !== "dir") return results;
+  for (const [name, child] of Object.entries(node.children || {})) {
+    const fp = basePath === "." ? name : basePath + "/" + name;
+    if (child.type === "file") {
+      if (!pattern || name.match(new RegExp(pattern.replace(/\*/g, ".*")))) {
+        results.push({ name, path: fp, node: child });
+      }
+    } else {
+      results = results.concat(getAllFiles(child, fp, pattern));
+    }
+  }
+  return results;
+}
+
+// ─── UI HELPERS ───
+function addLine(type, text) {
+  const div = document.createElement("div");
+  div.className = "line";
+  if (type === "system") div.className += " line-system";
+  else if (type === "input") {
+    div.className += " line-input";
+    const dollarIdx = text.indexOf("$") + 2;
+    div.innerHTML = '<span class="prompt">' + escHtml(text.substring(0, dollarIdx)) + '</span><span class="cmd">' + escHtml(text.substring(dollarIdx)) + '</span>';
+    outputEl.appendChild(div);
+    scrollBottom();
+    return;
+  } else if (text && text.startsWith("⚠")) div.className += " line-warn";
+  else if (text && text.startsWith("💡")) div.className += " line-hint";
+  else if (text && text.startsWith("📋")) div.className += " line-exercise";
+  else if (!text || text === "") div.className += " line-empty";
+  else div.className += " line-output";
+  div.textContent = text || "";
+  if (!text && text !== 0) div.style.minHeight = "8px";
+  outputEl.appendChild(div);
+  scrollBottom();
+}
+
+function escHtml(s) { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+function scrollBottom() { outputEl.scrollTop = outputEl.scrollHeight; }
+function getPrompt() { return "user@macbook " + displayPath(cwd) + " $ "; }
+function updatePrompt() {
+  inputPrompt.textContent = getPrompt();
+  titlePath.textContent = "Terminal Practice — " + displayPath(cwd);
+}
+
+// ─── DAY EXERCISES ───
+const DAY_EXERCISES = {
+  1:{title:"Day 1 — Opening the Terminal and Looking Around",tasks:["Type: pwd (where are you?)","Type: ls (what's here?)","Type: cd Vault (enter the vault)","Type: ls (see the vault folders)","Type: cd Work (enter Work folder)","Type: ls (see your work domains)","Type: cd .. (go back up)","Type: pwd (confirm where you are)"]},
+  2:{title:"Day 2 — Moving Around With Confidence",tasks:["Navigate to: cd Vault/Work/Policy","Type: ls (see policy files)","Type: cd .. (up to Work)","Type: cd Research (into Research)","Type: cd - (back to previous location)","Navigate to: cd ~/Vault/Work/Psychometrics","Type: pwd (confirm you're there)","Navigate back to vault root in one command"]},
+  3:{title:"Day 3 — Reading Files",tasks:["Navigate to: cd ~/Vault/Work/Policy",'Type: cat "merit-selection-policy.md"','Type: head -15 "merit-selection-policy.md"',"Navigate to: cd ../Research",'Type: cat "siop-principles-summary.md"','Type: grep "validity" "siop-principles-summary.md"','Type: grep -l "adverse impact" *.md']},
+  4:{title:"Day 4 — Searching and Finding",tasks:["Navigate to: cd ~/Vault",'Type: find . -name "*.md" | wc -l','Type: find . -name "*assessment*"','Type: grep -rl "IRT" --include="*.md" .','Type: grep -rl "adverse impact" --include="*.md" .','Type: grep -rl "Uniform Guidelines" --include="*.md" .','Type: grep -rl "domain: psychometrics" --include="*.md" .']},
+  5:{title:"Day 5 — File Operations",tasks:["Type: cd ~ (go home first)","Type: mkdir terminal-practice","Type: cd terminal-practice","Type: touch test1.md","Type: touch test2.md","Type: ls (verify files exist)","Type: mkdir subfolder","Type: cp test1.md subfolder/test1-copy.md","Type: ls subfolder","Type: mv test2.md renamed.md","Type: rm test1.md (permanent!)","Type: ls (verify changes)"]},
+  6:{title:"Day 6 — Piping and Utilities",tasks:["Navigate to: cd ~/Vault",'Type: find . -name "*.md" | wc -l','Type: grep -rh "^domain:" --include="*.md" . | sort | uniq','Type: grep -rh "^tags:" --include="*.md" . | sort | head -10','Type: grep -rh "^domain:" --include="*.md" . | sort | uniq -c | sort -rn']},
+  7:{title:"Day 7 — Environment Basics",tasks:["Type: echo $SHELL","Type: which python3","Type: which obsidian","Type: python3 --version","Type: echo $PATH","Type: man ls (then q to quit)"]},
+  8:{title:"Day 8 — Vault Exploration Challenge",tasks:["Navigate your entire vault structure using only cd and ls",'Find every note with "compliance" in it',"Count total notes in each Work subfolder","Read the properties (head -15) of 5 different notes",'Find all notes with "TODO" in them']},
+  9:{title:"Day 9 — Search Challenges",tasks:['Find all notes mentioning "Uniform Guidelines"','Find all notes tagged with "selection"','Find notes containing "DRAFT"','Search for "validity" across all domains',"Count how many notes mention adverse impact"]},
+  10:{title:"Day 10 — Putting It All Together",tasks:["Create a new folder: mkdir ~/Vault/Work/Temp","Create a test note: touch ~/Vault/Work/Temp/test-note.md","Count all .md files in the vault","List all unique domains in your vault","Find which notes reference IRT","Clean up: rm ~/Vault/Work/Temp/test-note.md"]}
+};
+
+const HINTS = [
+  'Try: pwd — see where you are right now',
+  'Try: cd ~/Vault/Work — navigate to your work folders',
+  'Try: ls -la — see all files including hidden ones',
+  'Try: find . -name "*.md" | wc -l — count all your notes',
+  'Try: grep -rl "IRT" --include="*.md" . — find notes about IRT',
+  'Try: head -15 on any .md file to see its properties',
+  'Try: cd .claude && cat settings.json — see your security config',
+  'Try: grep -rh "^domain:" --include="*.md" . | sort | uniq — list all domains',
+  'Try navigating to Work/Psychometrics and reading the DIF analysis',
+  'Try: find . -name "*DRAFT*" — find any draft documents',
+];
+
+const HELP_TEXT = {
+  general: "Available commands (type 'help <command>' for details):\n\n  Navigation:  pwd, ls, cd, clear\n  Reading:     cat, head, less\n  Searching:   grep, find, wc\n  Files:       mkdir, touch, cp, mv, rm\n  Utilities:   echo, which, man, help\n\n  Special:     hint (get a practice suggestion)\n               day <n> (load exercises for study plan day 1-10)",
+  pwd:"pwd — Print working directory. Shows your current location.",
+  ls:"ls [options] [path] — List directory contents.\n  -l  long format\n  -a  show hidden files\n  -la both\n  -d */ list only directories\n  -R  recursive (shows 2 levels)",
+  cd:"cd <path> — Change directory.\n  cd ~     go home\n  cd ..    go up one level\n  cd -     go to previous directory\n  Tab completion: type partial name + Tab",
+  cat:"cat <file> — Display entire file contents.",
+  head:"head [-n N] <file> — Show first N lines (default 10).",
+  less:"less <file> — Browse file (simulated: shows full content here).",
+  grep:'grep [options] "pattern" [path]\n  -r   recursive search\n  -l   show only filenames\n  -n   show line numbers\n  -rl  recursive, filenames only\n  -rn  recursive, with line numbers\n  -rh  recursive, no filenames\n  --include="*.md"  filter by extension',
+  find:"find <path> -name <pattern> [-type f|d] [-maxdepth N]",
+  wc:"wc [-l] — Count lines (when used with pipe).",
+  mkdir:"mkdir <name> — Create a directory.",
+  touch:"touch <name> — Create an empty file.",
+  rm:"rm <file> — Delete a file. ⚠️ PERMANENT — no undo!",
+  cp:"cp <source> <dest> — Copy a file.",
+  mv:"mv <source> <dest> — Move or rename a file.",
+  echo:"echo <text> — Print text. echo $SHELL shows your shell.",
+  which:"which <command> — Show where a program is installed.",
+  man:"man <command> — Show manual page (simplified here).",
+};
+
+function showDay(n) {
+  const ex = DAY_EXERCISES[n];
+  if (!ex) return;
+  document.getElementById("day-panel").classList.add("open");
+  document.getElementById("day-label").textContent = "📋 Day " + n;
+  document.getElementById("day-title").textContent = ex.title;
+  const tasksEl = document.getElementById("day-tasks");
+  tasksEl.innerHTML = "";
+  ex.tasks.forEach((t, i) => {
+    const d = document.createElement("div");
+    d.className = "task";
+    d.innerHTML = '<span class="task-num">' + (i+1) + '.</span>' + escHtml(t);
+    tasksEl.appendChild(d);
+  });
+  document.getElementById("day-footer").textContent = "Try: day " + Math.min(n + 1, 10) + " for next exercises";
+}
+function closeDay() { document.getElementById("day-panel").classList.remove("open"); }
+
+// ─── COMMAND PROCESSOR ───
+function processCommand(cmdStr) {
+  const trimmed = cmdStr.trim();
+  if (!trimmed) return;
+
+  addLine("input", getPrompt() + trimmed);
+
+  const pipeSegments = trimmed.split("|").map(s => s.trim());
+  let pipeData = null;
+
+  for (let si = 0; si < pipeSegments.length; si++) {
+    const seg = pipeSegments[si];
+    const tokens = [];
+    const re = /"([^"]*)"| ?'([^']*)'|(\S+)/g;
+    let m;
+    while ((m = re.exec(seg)) !== null) tokens.push(m[1] || m[2] || m[3]);
+    const cmd = tokens[0];
+    const args = tokens.slice(1);
+
+    if (si > 0 && pipeData === null) break;
+    let output = null;
+
+    switch (cmd) {
+      case "pwd": output = cwd; break;
+
+      case "echo": {
+        const t = args.join(" ");
+        if (t === "$SHELL") output = "/bin/zsh";
+        else if (t === "$PATH") output = "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin";
+        else output = t;
+        break;
+      }
+
+      case "which": {
+        const known = {python3:"/usr/bin/python3",git:"/usr/bin/git",brew:"/opt/homebrew/bin/brew",obsidian:"/usr/local/bin/obsidian",node:"/usr/local/bin/node",ssh:"/usr/bin/ssh",bash:"/bin/bash",zsh:"/bin/zsh"};
+        output = known[args[0]] || (args[0] + " not found");
+        break;
+      }
+
+      case "python3":
+        output = args[0] === "--version" ? "Python 3.11.7" : "python3: use --version to check installation";
+        break;
+
+      case "git":
+        output = args[0] === "--version" ? "git version 2.43.0" : "usage: git <command>";
+        break;
+
+      case "brew":
+        output = args[0] === "--version" ? "Homebrew 4.2.5" : "usage: brew <command>";
+        break;
+
+      case "obsidian":
+        if (args[0] === "--help" || args[0] === "help")
+          output = "Obsidian CLI v1.12.0\n\nUsage: obsidian <command>\n\nCommands:\n  search    Search vault notes\n  props     View note properties\n  backlinks Show backlinks for a note\n  tags      List all tags\n  orphans   Find unlinked notes\n  help      Show this help";
+        else if (args[0] === "--version") output = "obsidian-cli 1.12.0";
+        else output = "Obsidian CLI v1.12.0 — type 'obsidian help' for commands";
+        break;
+
+      case "man": {
+        const topic = args[0];
+        output = HELP_TEXT[topic] ? "MANUAL: " + topic + "\n\n" + HELP_TEXT[topic] + "\n\n(press q to exit — simulated)" : "No manual entry for " + topic;
+        break;
+      }
+
+      case "clear":
+        outputEl.innerHTML = "";
+        addLine("", "");
+        return;
+
+      case "help":
+        output = HELP_TEXT[args[0]] || HELP_TEXT.general;
+        break;
+
+      case "hint":
+        output = "💡 " + HINTS[Math.floor(Math.random() * HINTS.length)];
+        break;
+
+      case "day": {
+        const n = parseInt(args[0]);
+        if (DAY_EXERCISES[n]) {
+          showDay(n);
+          output = "📋 Day " + n + " exercises loaded — see the panel on the right.";
+        } else output = "Usage: day <1-10>";
+        break;
+      }
+
+      case "ls": {
+        let targetPath = cwd, showAll = false, longFmt = false, dirsOnly = false, recursive = false;
+        for (const a of args) {
+          if (a === "-a") showAll = true;
+          else if (a === "-l") longFmt = true;
+          else if (a === "-la" || a === "-al") { showAll = true; longFmt = true; }
+          else if (a === "-R") recursive = true;
+          else if (a === "-d" || a === "*/") dirsOnly = true;
+          else if (a !== "*/") targetPath = resolvePath(cwd, a);
+        }
+        const children = getEffectiveChildren(targetPath);
+        if (!children || Object.keys(children).length === 0) {
+          output = targetPath === cwd ? "" : "ls: " + (args.find(a => !a.startsWith("-")) || targetPath) + ": No such file or directory";
+          break;
+        }
+        let entries = Object.entries(children);
+        if (!showAll) entries = entries.filter(([n]) => !n.startsWith("."));
+        if (dirsOnly) entries = entries.filter(([,v]) => v.type === "dir");
+
+        if (recursive) {
+          const rec = (ch, prefix, depth) => {
+            if (depth > 2) return [];
+            let r = [];
+            for (const [n, v] of Object.entries(ch)) {
+              if (!showAll && n.startsWith(".")) continue;
+              const p = prefix ? prefix + "/" + n : n;
+              r.push(p);
+              if (v.type === "dir" && v.children) r = r.concat(rec(v.children, p, depth + 1));
+            }
+            return r;
+          };
+          output = rec(children, "", 0).join("\n");
+        } else if (longFmt) {
+          output = entries.map(([n, v]) => {
+            const tc = v.type === "dir" ? "d" : "-";
+            const sz = v.content ? v.content.length : 4096;
+            const nm = v.type === "dir" ? n + "/" : n;
+            return tc + "rw-r--r--  1 user  staff  " + String(sz).padStart(6) + "  Feb 27 10:30  " + nm;
+          }).join("\n");
+        } else {
+          output = entries.map(([n, v]) => v.type === "dir" ? n + "/" : n).join("  ");
+        }
+        break;
+      }
+
+      case "cd": {
+        let target = args[0] || "~";
+        if (target === "-") {
+          const old = prevDir;
+          prevDir = cwd;
+          cwd = old;
+          updatePrompt();
+          output = old;
+          break;
+        }
+        if (target === "~") target = "/home/user";
+        else if (target.startsWith("~/")) target = "/home/user/" + target.slice(2);
+        const np = resolvePath(cwd, target);
+        const node = getEffectiveNode(np);
+        if (node && node.type === "dir") {
+          prevDir = cwd;
+          cwd = np;
+          updatePrompt();
+        } else output = "cd: no such file or directory: " + args[0];
+        break;
+      }
+
+      case "cat": {
+        if (!args[0]) { output = "usage: cat <filename>"; break; }
+        const node = getEffectiveNode(resolvePath(cwd, args[0]));
+        if (node && node.type === "file") output = node.content || "(empty file)";
+        else output = "cat: " + args[0] + ": No such file or directory";
+        break;
+      }
+
+      case "head": {
+        let n = 10, fname = args[0];
+        if (args[0] === "-n" && args[1]) { n = parseInt(args[1]); fname = args[2]; }
+        else if (args[0] && args[0].startsWith("-") && !isNaN(parseInt(args[0].slice(1)))) { n = parseInt(args[0].slice(1)); fname = args[1]; }
+        if (pipeData !== null && !fname) {
+          output = pipeData.split("\n").slice(0, n).join("\n");
+          break;
+        }
+        if (!fname) { output = "usage: head [-n N] <filename>"; break; }
+        const node = getEffectiveNode(resolvePath(cwd, fname));
+        if (node && node.type === "file") output = (node.content || "").split("\n").slice(0, n).join("\n");
+        else output = "head: " + fname + ": No such file or directory";
+        break;
+      }
+
+      case "less": {
+        if (!args[0]) { output = "usage: less <filename>"; break; }
+        const node = getEffectiveNode(resolvePath(cwd, args[0]));
+        if (node && node.type === "file") output = (node.content || "(empty)") + "\n\n(END — in a real terminal, press q to quit)";
+        else output = "less: " + args[0] + ": No such file or directory";
+        break;
+      }
+
+      case "grep": {
+        let recursive=false, filenamesOnly=false, lineNumbers=false, noFilename=false;
+        let pattern=null, target=null, includePattern=null;
+        for (let i = 0; i < args.length; i++) {
+          const a = args[i];
+          if (a==="-r") recursive=true;
+          else if (a==="-l") filenamesOnly=true;
+          else if (a==="-n") lineNumbers=true;
+          else if (a==="-rl"||a==="-lr") {recursive=true;filenamesOnly=true;}
+          else if (a==="-rn"||a==="-nr") {recursive=true;lineNumbers=true;}
+          else if (a==="-rh"||a==="-hr") {recursive=true;noFilename=true;}
+          else if (a.startsWith("--include=")) includePattern=a.split("=")[1].replace(/"/g,"").replace(/\*/g,".*");
+          else if (!pattern) pattern=a;
+          else if (!target) target=a;
+        }
+        if (!pattern) { output="usage: grep [options] pattern [file/path]"; break; }
+        if (recursive) {
+          const sp = target||".";
+          const absPath = resolvePath(cwd, sp);
+          const node = getEffectiveNode(absPath);
+          if (!node) { output="grep: "+sp+": No such file or directory"; break; }
+          const allFiles = getAllFiles(node, ".", includePattern);
+          const matches = [];
+          for (const f of allFiles) {
+            if (f.node.content && f.node.content.toLowerCase().includes(pattern.toLowerCase())) {
+              if (filenamesOnly) matches.push("./"+f.path);
+              else if (noFilename) {
+                f.node.content.split("\n").forEach((line,li) => {
+                  if (line.toLowerCase().includes(pattern.toLowerCase())) matches.push(lineNumbers ? (li+1)+":"+line : line);
+                });
+              } else {
+                f.node.content.split("\n").forEach((line,li) => {
+                  if (line.toLowerCase().includes(pattern.toLowerCase())) matches.push(lineNumbers ? "./"+f.path+":"+(li+1)+":"+line : "./"+f.path+":"+line);
+                });
+              }
+            }
+          }
+          output = matches.length > 0 ? matches.join("\n") : '(no matches for "'+pattern+'")';
+        } else {
+          const fname = target || args[args.length-1];
+          if (fname && fname.includes("*")) {
+            const children = getEffectiveChildren(cwd);
+            const pat = fname.replace(/\*/g,".*");
+            const matches = [];
+            for (const [name,child] of Object.entries(children)) {
+              if (child.type==="file" && name.match(new RegExp(pat)) && child.content && child.content.toLowerCase().includes(pattern.toLowerCase())) {
+                if (filenamesOnly) matches.push(name);
+                else child.content.split("\n").forEach(line => { if (line.toLowerCase().includes(pattern.toLowerCase())) matches.push(name+":"+line); });
+              }
+            }
+            output = matches.length > 0 ? matches.join("\n") : '(no matches for "'+pattern+'")';
+          } else {
+            const node = getEffectiveNode(resolvePath(cwd,fname));
+            if (node && node.type==="file") {
+              const ml = (node.content||"").split("\n").filter(l=>l.toLowerCase().includes(pattern.toLowerCase()));
+              output = ml.length > 0 ? ml.map((l,i)=>lineNumbers?(i+1)+":"+l:l).join("\n") : '(no matches for "'+pattern+'")';
+            } else output = "grep: "+fname+": No such file or directory";
+          }
+        }
+        break;
+      }
+
+      case "find": {
+        let searchPath=".", namePattern=null, typeFilter=null, maxDepth=99;
+        for (let i=0;i<args.length;i++) {
+          if (args[i]==="-name") namePattern=args[++i];
+          else if (args[i]==="-type") typeFilter=args[++i];
+          else if (args[i]==="-maxdepth") maxDepth=parseInt(args[++i]);
+          else if (!args[i].startsWith("-")) searchPath=args[i];
+        }
+        const absPath = resolvePath(cwd, searchPath);
+        const node = getEffectiveNode(absPath);
+        if (!node) { output="find: "+searchPath+": No such file or directory"; break; }
+        const pat = namePattern ? namePattern.replace(/\*/g,".*") : null;
+        const rec = (n,prefix,depth) => {
+          if (depth>maxDepth||!n||n.type!=="dir") return [];
+          let results=[];
+          for (const [name,child] of Object.entries(n.children||{})) {
+            const p = prefix ? prefix+"/"+name : "./"+name;
+            const matchesName = !pat || name.match(new RegExp("^"+pat+"$","i"));
+            const matchesType = !typeFilter || (typeFilter==="f"&&child.type==="file") || (typeFilter==="d"&&child.type==="dir");
+            if (matchesName && matchesType) results.push(p);
+            if (child.type==="dir") results = results.concat(rec(child, p, depth+1));
+          }
+          return results;
+        };
+        const found = rec(node,".",0);
+        output = found.length > 0 ? found.join("\n") : "(no matches)";
+        break;
+      }
+
+      case "wc":
+        if (args.includes("-l") && pipeData !== null) output = String(pipeData.split("\n").filter(Boolean).length);
+        else output = "usage: command | wc -l";
+        break;
+
+      case "sort":
+        if (pipeData !== null) {
+          const sl = pipeData.split("\n").filter(Boolean);
+          if (args.includes("-rn")) sl.sort((a,b)=>parseInt(b)-parseInt(a));
+          else if (args.includes("-r")) sl.sort().reverse();
+          else sl.sort();
+          output = sl.join("\n");
+        } else output = "usage: command | sort";
+        break;
+
+      case "uniq":
+        if (pipeData !== null) {
+          const ul = pipeData.split("\n").filter(Boolean);
+          if (args.includes("-c")) {
+            const counts={};
+            ul.forEach(l => counts[l]=(counts[l]||0)+1);
+            output = Object.entries(counts).map(([k,v])=>"   "+v+" "+k).join("\n");
+          } else output = [...new Set(ul)].join("\n");
+        } else output = "usage: command | uniq [-c]";
+        break;
+
+      case "tail":
+        if (pipeData !== null) {
+          let n=10;
+          if (args[0]&&args[0].startsWith("-")) n=parseInt(args[0].slice(1));
+          output = pipeData.split("\n").filter(Boolean).slice(-n).join("\n");
+        }
+        break;
+
+      case "mkdir": {
+        if (!args[0]) { output="usage: mkdir <dirname>"; break; }
+        userCreated[resolvePath(cwd,args[0])] = {type:"dir",children:{}};
+        output = "";
+        break;
+      }
+
+      case "touch": {
+        if (!args[0]) { output="usage: touch <filename>"; break; }
+        userCreated[resolvePath(cwd,args[0])] = {type:"file",content:""};
+        output = "";
+        break;
+      }
+
+      case "cp": {
+        if (!args[0]||!args[1]) { output="usage: cp <source> <dest>"; break; }
+        const src = getEffectiveNode(resolvePath(cwd,args[0]));
+        if (!src||src.type!=="file") { output="cp: "+args[0]+": No such file"; break; }
+        userCreated[resolvePath(cwd,args[1])] = {...src};
+        output = "";
+        break;
+      }
+
+      case "mv": {
+        if (!args[0]||!args[1]) { output="usage: mv <source> <dest>"; break; }
+        const src = getEffectiveNode(resolvePath(cwd,args[0]));
+        if (!src) { output="mv: "+args[0]+": No such file or directory"; break; }
+        const srcP = resolvePath(cwd,args[0]);
+        delete userCreated[srcP];
+        userCreated[resolvePath(cwd,args[1])] = {...src};
+        output = "";
+        break;
+      }
+
+      case "rm": {
+        let rmR=false, rmTarget=null;
+        for (const a of args) { if (a==="-r"||a==="-rf"||a==="-fr") rmR=true; else rmTarget=a; }
+        if (!rmTarget) { output="usage: rm [-r] <file>"; break; }
+        const rmP = resolvePath(cwd,rmTarget);
+        const rmN = getEffectiveNode(rmP);
+        if (!rmN) { output="rm: "+rmTarget+": No such file or directory"; break; }
+        if (rmN.type==="dir"&&!rmR) { output="rm: "+rmTarget+": is a directory (use rm -r)"; break; }
+        for (const k of Object.keys(userCreated)) {
+          if (k===rmP||k.startsWith(rmP+"/")) delete userCreated[k];
+        }
+        output = "⚠️  Deleted "+rmTarget+" (permanent — no undo)";
+        break;
+      }
+
+      default:
+        output = "command not found: "+cmd+"\nType 'help' for available commands.";
+    }
+
+    if (output !== null) pipeData = output;
+  }
+
+  if (pipeData !== null && pipeData !== "") addLine("output", pipeData);
+  addLine("", "");
+}
+
+// ─── INPUT HANDLING ───
+inputField.addEventListener("keydown", function(e) {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const cmd = inputField.value;
+    inputField.value = "";
+    history.unshift(cmd);
+    histIdx = -1;
+    processCommand(cmd);
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    histIdx = Math.min(histIdx + 1, history.length - 1);
+    if (history[histIdx] !== undefined) inputField.value = history[histIdx];
+  } else if (e.key === "ArrowDown") {
+    e.preventDefault();
+    histIdx--;
+    if (histIdx < 0) { inputField.value = ""; histIdx = -1; }
+    else if (history[histIdx] !== undefined) inputField.value = history[histIdx];
+  } else if (e.key === "Tab") {
+    e.preventDefault();
+    const parts = inputField.value.split(/\s+/);
+    const partial = parts[parts.length - 1];
+    if (partial) {
+      const dirPath = partial.includes("/") ? resolvePath(cwd, partial.substring(0, partial.lastIndexOf("/"))) : cwd;
+      const prefix = partial.includes("/") ? partial.substring(partial.lastIndexOf("/") + 1) : partial;
+      const children = getEffectiveChildren(dirPath);
+      if (children) {
+        const matches = Object.keys(children).filter(n => n.toLowerCase().startsWith(prefix.toLowerCase()));
+        if (matches.length === 1) {
+          parts[parts.length-1] = partial.includes("/") ? partial.substring(0,partial.lastIndexOf("/")+1)+matches[0] : matches[0];
+          const suffix = children[matches[0]].type === "dir" ? "/" : "";
+          inputField.value = parts.join(" ") + suffix;
+        } else if (matches.length > 1) {
+          addLine("input", getPrompt() + inputField.value);
+          addLine("output", matches.join("  "));
+        }
+      }
+    }
+  }
+});
+
+document.body.addEventListener("click", function(e) {
+  if (!e.target.closest("#day-panel")) inputField.focus();
+});
+
+// ─── INIT ───
+addLine("system", "╔══════════════════════════════════════════════════════════╗");
+addLine("system", "║  TERMINAL PRACTICE SIMULATOR                             ║");
+addLine("system", "║  Phase 1A — Command Line Competencies                    ║");
+addLine("system", "║                                                          ║");
+addLine("system", '║  Your simulated vault is at ~/Vault                      ║');
+addLine("system", '║  Type "help" for commands  •  "day 1" for exercises       ║');
+addLine("system", "╚══════════════════════════════════════════════════════════╝");
+addLine("", "");
+updatePrompt();
+inputField.focus();
+
+// ─── SERVICE WORKER ───
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
